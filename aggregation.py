@@ -25,6 +25,8 @@ from sklearn.metrics import roc_auc_score
 from sklearn.cluster import KMeans
 import hdbscan
 
+import poison_pill
+
 
 # ---------------------------------------------------------------------------
 # Helper: apply global_update to model state_dict
@@ -67,9 +69,12 @@ def _apply_global_update(global_update, net, args):
 
 
 def _save_global_update(global_update, args):
-    """Persist the global update vector to disk for analysis."""
-    log_name = (args.aggregation + '_' + args.byz_type + '_'
-                + str(args.prune_ratio) + '_' + str(args.bias))
+    """Persist the global update vector to disk.
+
+    Saved in the run's output folder (same name as poison_pill._get_log_name),
+    where the PoisonPill adaptive search check (Eq. 3) reads it.
+    """
+    log_name = poison_pill._get_log_name(args)
     path = os.path.join("./output", log_name, "global.pkl")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'wb') as f:

@@ -68,6 +68,11 @@ def parse_args():
                         choices=["allmax", "oneallmax", "convmax", "fcmax",
                                  "convonemax", "fconemax"],
                         help="Dynamic pattern for pill search (Table 7, Appendix F)")
+    parser.add_argument("--pill_bias", type=str, default="all",
+                        choices=["all", "neuron"],
+                        help="Bias terms that belong to the pill: 'all' = every bias "
+                             "term of the model; 'neuron' = only the bias terms of "
+                             "the neurons selected for the pill")
 
     # Defense/aggregation
     parser.add_argument("--aggregation", type=str, default="fedavg",
@@ -261,21 +266,23 @@ def assign_data(train_data, bias, ctx, num_labels=10, num_workers=50,
             x = reshape_fn(x.to(ctx))
             y = y.to(ctx).reshape(1)
 
-            upper_bound = (y.cpu().numpy()) * (1. - bias) / (num_labels - 1) + bias
-            lower_bound = (y.cpu().numpy()) * (1. - bias) / (num_labels - 1)
+            y_val = int(y.item())
+
+            upper_bound = y_val * (1. - bias) / (num_labels - 1) + bias
+            lower_bound = y_val * (1. - bias) / (num_labels - 1)
             rd = np.random.random_sample()
 
             if rd > upper_bound:
-                worker_group = int(np.floor((rd - upper_bound) / other_group_size) + y.cpu().numpy() + 1)
+                worker_group = int(np.floor((rd - upper_bound) / other_group_size) + y_val + 1)
             elif rd < lower_bound:
                 worker_group = int(np.floor(rd / other_group_size))
             else:
-                worker_group = y.cpu().numpy()
+                worker_group = y_val
 
-            if server_counter[int(y.cpu().numpy())] < samp_dis[int(y.cpu().numpy())]:
+            if server_counter[y_val] < samp_dis[y_val]:
                 server_data.append(x)
                 server_label.append(y)
-                server_counter[int(y.cpu().numpy())] += 1
+                server_counter[y_val] += 1
             else:
                 rd = np.random.random_sample()
                 selected_worker = int(worker_group * worker_per_group + int(np.floor(rd * worker_per_group)))

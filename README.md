@@ -140,6 +140,7 @@ This outputs a summary table and writes per-pattern results to `results.csv`.
 | `--byz_type` | `no` | Attack: `no`, `sign_flip`, `trim_attack`, `krum_attack`, `minmax_agnostic`, `label_flipped` |
 | `--poison_pill` | `False` | Enable PoisonPill augmentation |
 | `--pattern` | `allmax` | Dynamic pattern: `allmax`, `oneallmax`, `convmax`, `fcmax`, `convonemax`, `fconemax` |
+| `--pill_bias` | `all` | Bias terms that belong to the pill: `all` (every bias term of the model) or `neuron` (only the bias terms of the neurons selected for the pill) |
 | `--nworkers` | `50` | Number of FL clients |
 | `--nbyz` | `10` | Number of malicious clients |
 | `--bias` | `0.5` | Data heterogeneity: `0.1` (IID), `0.5` (Non-IID) |

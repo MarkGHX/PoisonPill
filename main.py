@@ -87,8 +87,10 @@ def train(net, data, label, ctx, args):
 def aux_train(net, data, label, ctx, args):
     """Auxiliary model training for PoisonPill.
 
-    Trains an extra model on compromised data for 5x local iterations
-    to compute the auxiliary gradient used in pill injection.
+    Trains an extra model on the compromised clients' pooled data for
+    5x local iterations (Algorithm 1, lines 3-7). Its update is the base
+    update that the existing attack works on in the pill poisoning stage
+    (Section 4.3) and it bounds the disconnection update (Section 4.4).
 
     Args:
         net: Global model
@@ -286,8 +288,9 @@ def main(args):
         # Apply Byzantine attack at aggregation time
         if args.poison_pill and args.byz_type != "label_flipped":
             # Model poisoning + PoisonPill:
-            # Pill mask construction + baseline attack + SimAdjust + DistAdjust
-            # all happen here at aggregation time.
+            # Pill mask construction + the attack named by --byz_type
+            # (sign_flip, trim_attack, krum_attack, minmax_agnostic) on the pill
+            # + SimAdjust + DistAdjust all happen here at aggregation time.
             grad_list = poison_pill.poison_pill_byz(
                 test_data, grad_list, net, args.lr, nbyz, ctx, args)
         elif args.poison_pill and args.byz_type == "label_flipped":
@@ -371,22 +374,24 @@ def main(args):
             if os.path.exists(mal_update_path) and os.path.exists(global_path) and os.path.exists(mal_mask_path):
                 with open(mal_mask_path, 'rb') as f:
                     current_mal_mask = pickle.load(f).to(ctx)
+                # Eq. 3 compares the two updates on the pill parameters only
+                # (M, mask == 1); everything else is zeroed out.
                 with open(mal_update_path, 'rb') as f:
                     current_mal_update = pickle.load(f).reshape(current_mal_mask.shape).to(ctx)
                     current_mal_update = torch.where(
-                        current_mal_mask == 0.,
-                        torch.zeros(current_mal_mask.shape).to(ctx),
-                        current_mal_update)
+                        current_mal_mask == 1.,
+                        current_mal_update,
+                        torch.zeros(current_mal_mask.shape).to(ctx))
                 with open(global_path, 'rb') as f:
                     current_global_update = pickle.load(f).reshape(current_mal_mask.shape).to(ctx)
                     current_global_update = torch.where(
-                        current_mal_mask == 0.,
-                        torch.zeros(current_mal_mask.shape).to(ctx),
-                        current_global_update)
+                        current_mal_mask == 1.,
+                        current_global_update,
+                        torch.zeros(current_mal_mask.shape).to(ctx))
 
                 poison_pill.check_search_flag(
                     log_name, current_mal_update, current_global_update,
-                    threshold=args.dist_threshold)
+                    args, threshold=args.dist_threshold)
 
     return test_accuracy, 1.0 - test_accuracy
 
@@ -399,7 +404,7 @@ if __name__ == "__main__":
     print(f"  Workers: {args.nworkers}, Byzantine: {args.nbyz}")
     print(f"  Attack: {args.byz_type}, PoisonPill: {args.poison_pill}")
     if args.poison_pill:
-        print(f"  Pattern: {args.pattern}")
+        print(f"  Pattern: {args.pattern}, Pill bias: {args.pill_bias}")
     print(f"  Aggregation: {args.aggregation}")
     print(f"  Bias: {args.bias} ({'IID' if args.bias == 0.1 else 'Non-IID'})")
     print()
